@@ -1,0 +1,17 @@
+[
+  {
+    "secret": "whsec_a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "body": "{\"event\":\"invoice.paid\",\"invoice_id\":\"824d2101-28a8-43fa-8383-cf45adca5c9c\",\"amount\":\"18.50000000\",\"paid_amount\":\"18.50000000\",\"fee_amount\":0.185,\"net_amount\":18.315,\"currency\":\"USDT\",\"chain\":\"POLYGON\",\"paid_at\":\"2026-07-26T12:00:00.000Z\",\"order_id\":\"wc-1042\",\"customer_email\":null}",
+    "signature": "175171df4c120b6742d6b1e30967d69a06ee61514f7d2e2e3a0f1f552f7cfa2f"
+  },
+  {
+    "secret": "whsec_ffffffffffffffffffffffffffffffff",
+    "body": "{\"event\":\"invoice.underpaid\",\"invoice_id\":\"00000000-1111-2222-3333-444444444444\",\"amount\":\"100.00000000\",\"received_amount\":60,\"required_amount\":100,\"shortfall\":40,\"currency\":\"USDT\",\"chain\":\"TRON\",\"order_id\":null,\"customer_email\":\"payer@example.com\",\"is_test\":false}",
+    "signature": "dbcfb97ba1772298fcfaa33f18f2abd9e2ab2b71e04cf2cf716b3e7b9bd33bff"
+  },
+  {
+    "secret": "whsec_0123456789abcdef0123456789abcdef",
+    "body": "{\"event\":\"invoice.expired\",\"invoice_id\":\"aaaabbbb-cccc-dddd-eeee-ffff00001111\",\"order_id\":\"café-«42»-☕\",\"expired_at\":\"2026-07-26T13:37:00.000Z\"}",
+    "signature": "52bbe8fcc32969d4887e567947deb5e06f7efbecb0624ae8cc8a05bd02578719"
+  }
+]
