@@ -24,9 +24,33 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 	 */
 	const SUPPORTED_CURRENCIES = array( 'USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD', 'JPY' );
 
+	/**
+	 * Operator brand shown to the merchant. Read straight from the stored
+	 * option rather than via get_option(), because init_settings() needs
+	 * form_fields to exist and form_fields needs the brand — reading the
+	 * raw row breaks that circle.
+	 *
+	 * Whitelabel note: this covers every string WooCommerce renders at
+	 * runtime. The plugin's NAME in the Plugins list comes from the file
+	 * header of payment-gateway-for-woocommerce.php, which WordPress
+	 * parses statically — an operator shipping their own build edits that
+	 * header once.
+	 */
+	protected $brand;
+
+	protected function load_brand() {
+		$stored = get_option( 'woocommerce_paygateway_settings', array() );
+		$brand  = is_array( $stored ) && ! empty( $stored['brand_name'] )
+			? trim( $stored['brand_name'] )
+			: '';
+		$this->brand = '' !== $brand ? $brand : 'PayGateway';
+	}
+
 	public function __construct() {
 		$this->id                 = 'paygateway';
-		$this->method_title       = __( 'PayGateway (Crypto)', 'paygateway-wc' );
+		$this->load_brand();
+		/* translators: %s: the payment provider's brand name. */
+		$this->method_title       = sprintf( __( '%s (Crypto)', 'paygateway-wc' ), $this->brand );
 		$this->method_description = __(
 			'Customers pay in USDT (Ethereum, Polygon, BNB Chain, TRON) or native Bitcoin on a hosted checkout page. Orders complete automatically when payment confirms on-chain.',
 			'paygateway-wc'
@@ -49,16 +73,27 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 		);
 
 		// https://<store>/?wc-api=paygateway — the URL to register in the
-		// PayGateway dashboard's Webhooks tab.
+		// provider dashboard's Webhooks tab.
 		add_action( 'woocommerce_api_' . self::WEBHOOK_SLUG, array( $this, 'handle_webhook' ) );
 	}
 
 	public function init_form_fields() {
 		$this->form_fields = array(
+			'brand_name'        => array(
+				'title'       => __( 'Provider name', 'paygateway-wc' ),
+				'type'        => 'text',
+				'description' => __(
+					'Name of the payment provider, as it should appear in this admin and in order notes. Save and reload to apply.',
+					'paygateway-wc'
+				),
+				'default'     => 'PayGateway',
+				'desc_tip'    => true,
+			),
 			'enabled'           => array(
 				'title'   => __( 'Enable/Disable', 'paygateway-wc' ),
 				'type'    => 'checkbox',
-				'label'   => __( 'Enable PayGateway crypto payments', 'paygateway-wc' ),
+				/* translators: %s: the payment provider's brand name. */
+				'label'   => sprintf( __( 'Enable %s crypto payments', 'paygateway-wc' ), $this->brand ),
 				'default' => 'no',
 			),
 			'title'             => array(
@@ -111,8 +146,19 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 			'api_base_url'      => array(
 				'title'       => __( 'API base URL', 'paygateway-wc' ),
 				'type'        => 'text',
-				'description' => __( 'Only change this on a whitelabel deployment.', 'paygateway-wc' ),
-				'default'     => 'https://payment-gateway-backend-teal.vercel.app',
+				'description' => sprintf(
+					/* translators: %s: the payment provider's brand name. */
+					__( 'The API endpoint given to you by %s. Required.', 'paygateway-wc' ),
+					$this->brand
+				),
+				'placeholder' => 'https://api.your-provider.com',
+				/* No default. It used to point at the plugin author's own
+				   backend, so a merchant on someone else's whitelabel
+				   deployment who never edited this field would silently
+				   send their invoices to the wrong platform — where their
+				   API key is not valid. Empty and required fails loudly
+				   instead. */
+				'default'     => '',
 			),
 		);
 	}
@@ -132,10 +178,24 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 	}
 
 	private function client() {
+		$base_url = trim( (string) $this->get_option( 'api_base_url' ) );
+		if ( '' === $base_url ) {
+			throw new PayGateway_Api_Exception(
+				sprintf(
+					/* translators: %s: the payment provider's brand name. */
+					__( 'No API base URL configured. Set it in the %s gateway settings.', 'paygateway-wc' ),
+					$this->brand
+				),
+				0
+			);
+		}
+
 		return new PayGateway_Client(
 			$this->get_option( 'api_key' ),
 			$this->get_option( 'api_secret' ),
-			$this->get_option( 'api_base_url', 'https://payment-gateway-backend-teal.vercel.app' )
+			$base_url,
+			30,
+			$this->brand
 		);
 	}
 
@@ -184,8 +244,9 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 		$order->update_status(
 			'pending',
 			sprintf(
-				/* translators: 1: invoice id, 2: expiry minutes. */
-				__( 'PayGateway invoice %1$s created — awaiting crypto payment (window: %2$d min).', 'paygateway-wc' ),
+				/* translators: 1: brand name, 2: invoice id, 3: expiry minutes. */
+				__( '%1$s invoice %2$s created — awaiting crypto payment (window: %3$d min).', 'paygateway-wc' ),
+				$this->brand,
 				$invoice['invoice_id'],
 				$expiry
 			)
@@ -279,7 +340,11 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 			case 'invoice.confirming':
 				if ( $order->needs_payment() ) {
 					$order->add_order_note(
-						__( 'PayGateway: full amount detected on-chain, waiting for confirmation depth.', 'paygateway-wc' )
+						sprintf(
+						/* translators: %s: the payment provider's brand name. */
+						__( '%s: full amount detected on-chain, waiting for confirmation depth.', 'paygateway-wc' ),
+						$this->brand
+					)
 					);
 				}
 				break;
@@ -337,9 +402,10 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 
 		$order->add_order_note(
 			sprintf(
-				/* translators: 1: optional TEST prefix, 2: paid amount, 3: currency, 4: chain, 5: net amount. */
-				__( '%1$sPayGateway payment confirmed at chain finality: %2$s %3$s on %4$s (net after platform fee: %5$s).', 'paygateway-wc' ),
+				/* translators: 1: optional TEST prefix, 2: brand name, 3: paid amount, 4: currency, 5: chain, 6: net amount. */
+				__( '%1$s%2$s payment confirmed at chain finality: %3$s %4$s on %5$s (net after platform fee: %6$s).', 'paygateway-wc' ),
 				$is_test ? __( '[TEST MODE — simulated payment] ', 'paygateway-wc' ) : '',
+				$this->brand,
 				isset( $event['paid_amount'] ) ? $event['paid_amount'] : '?',
 				isset( $event['currency'] ) ? $event['currency'] : '',
 				isset( $event['chain'] ) ? $event['chain'] : '?',
@@ -358,8 +424,9 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 		$order->update_status(
 			'on-hold',
 			sprintf(
-				/* translators: 1: received, 2: required, 3: shortfall. */
-				__( 'PayGateway: UNDERPAID — received %1$s of %2$s (short %3$s). Do not fulfil; contact the customer.', 'paygateway-wc' ),
+				/* translators: 1: brand name, 2: received, 3: required, 4: shortfall. */
+				__( '%1$s: UNDERPAID — received %2$s of %3$s (short %4$s). Do not fulfil; contact the customer.', 'paygateway-wc' ),
+				$this->brand,
 				isset( $event['received_amount'] ) ? $event['received_amount'] : '?',
 				isset( $event['required_amount'] ) ? $event['required_amount'] : '?',
 				isset( $event['shortfall'] ) ? $event['shortfall'] : '?'
@@ -383,11 +450,19 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 		if ( 'yes' === $this->get_option( 'cancel_expired' ) ) {
 			$order->update_status(
 				'cancelled',
-				__( 'PayGateway: payment window expired unpaid — order cancelled (per gateway settings).', 'paygateway-wc' )
+				sprintf(
+					/* translators: %s: the payment provider's brand name. */
+					__( '%s: payment window expired unpaid — order cancelled (per gateway settings).', 'paygateway-wc' ),
+					$this->brand
+				)
 			);
 		} else {
 			$order->add_order_note(
-				__( 'PayGateway: payment window expired unpaid. The customer can retry from the order-pay page.', 'paygateway-wc' )
+				sprintf(
+					/* translators: %s: the payment provider's brand name. */
+					__( '%s: payment window expired unpaid. The customer can retry from the order-pay page.', 'paygateway-wc' ),
+					$this->brand
+				)
 			);
 		}
 	}

@@ -26,11 +26,18 @@ class PayGateway_Client {
 	/** @var int */
 	private $timeout;
 
-	public function __construct( $api_key, $api_secret, $base_url, $timeout = 30 ) {
+	/**
+	 * Operator brand, used only in error text the merchant reads. Optional
+	 * so existing callers keep working; defaults to the built-in name.
+	 */
+	protected $brand;
+
+	public function __construct( $api_key, $api_secret, $base_url, $timeout = 30, $brand = 'PayGateway' ) {
 		$this->api_key    = $api_key;
 		$this->api_secret = $api_secret;
 		$this->base_url   = rtrim( $base_url, '/' );
 		$this->timeout    = $timeout;
+		$this->brand      = '' !== trim( (string) $brand ) ? trim( (string) $brand ) : 'PayGateway';
 	}
 
 	/**
@@ -125,7 +132,7 @@ class PayGateway_Client {
 		if ( $status < 200 || $status >= 300 ) {
 			$message = is_array( $data ) && ! empty( $data['error'] )
 				? $data['error']
-				: 'PayGateway request failed with HTTP ' . $status;
+				: $this->brand . ' request failed with HTTP ' . $status;
 			// Field-level zod issues make merchant-facing errors actionable.
 			if ( is_array( $data ) && ! empty( $data['issues'] ) && is_array( $data['issues'] ) ) {
 				$details = array();
@@ -142,7 +149,7 @@ class PayGateway_Client {
 		}
 
 		if ( ! is_array( $data ) ) {
-			throw new PayGateway_Api_Exception( 'PayGateway returned a non-JSON response', $status );
+			throw new PayGateway_Api_Exception( $this->brand . ' returned a non-JSON response', $status );
 		}
 
 		return $data;
