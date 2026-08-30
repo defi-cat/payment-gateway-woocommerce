@@ -271,11 +271,11 @@ class WC_PayGateway_Gateway extends WC_Payment_Gateway {
 	private function checkout_url( $invoice_id ) {
 		$api = $this->get_option( 'api_base_url', '' );
 		$map = array(
-			'https://payment-gateway-backend-teal.vercel.app' => 'https://payment-checkout-ui.vercel.app',
+			'https://api.paygateway.lol' => 'https://checkout.paygateway.lol',
 		);
 		$base = isset( $map[ rtrim( $api, '/' ) ] )
 			? $map[ rtrim( $api, '/' ) ]
-			: apply_filters( 'paygateway_wc_checkout_base_url', 'https://payment-checkout-ui.vercel.app', $api );
+			: apply_filters( 'paygateway_wc_checkout_base_url', 'https://checkout.paygateway.lol', $api );
 
 		return rtrim( $base, '/' ) . '/checkout/' . rawurlencode( $invoice_id );
 	}
